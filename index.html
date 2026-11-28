@@ -1,0 +1,690 @@
+
+ <!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#000000">
+    <title>ProCam Dark</title>
+    <style>
+        :root {
+            --bg-black: #000000;
+            --panel-dark: rgba(18, 18, 18, 0.90);
+            --border-dark: #2c2c2e;
+            --text-main: #f5f5f7;
+            --text-muted: #8e8e93;
+            --accent: #0a84ff;
+            --danger: #ff453a;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            background-color: var(--bg-black);
+            color: var(--text-main);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            overflow: hidden;
+        }
+
+        #camera-wrapper {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: var(--bg-black);
+        }
+
+        #viewport-box {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #050505;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+        }
+
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            background: #000000;
+        }
+
+        video.mirror {
+            transform: scaleX(-1);
+        }
+
+        #grid-overlay {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            display: none;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+        }
+
+        #grid-overlay.active {
+            display: grid;
+        }
+
+        #grid-overlay div {
+            border: 1px solid rgba(255, 255, 255, 0.18);
+        }
+
+        #flash-effect {
+            position: absolute;
+            inset: 0;
+            background: #000000;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.12s ease;
+        }
+
+        .top-bar {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            padding: 12px 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: linear-gradient(to bottom, rgba(0,0,0,0.85), transparent);
+            z-index: 10;
+            gap: 6px;
+        }
+
+        .pill-btn {
+            background: rgba(30, 30, 32, 0.85);
+            border: 1px solid var(--border-dark);
+            color: var(--text-main);
+            padding: 7px 11px;
+            border-radius: 18px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .pill-btn.active {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: #ffffff;
+        }
+
+        #status-banner {
+            position: absolute;
+            top: 58px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(20, 20, 22, 0.95);
+            border: 1px solid var(--border-dark);
+            padding: 6px 14px;
+            border-radius: 16px;
+            font-size: 13px;
+            color: #ffd60a;
+            display: none;
+            z-index: 10;
+            white-space: nowrap;
+        }
+
+        #big-countdown {
+            position: absolute;
+            font-size: 96px;
+            font-weight: 700;
+            color: rgba(255, 255, 255, 0.92);
+            text-shadow: 0 4px 20px #000000;
+            pointer-events: none;
+            display: none;
+            z-index: 15;
+        }
+
+        .bottom-bar {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            padding: 14px 20px 26px;
+            background: linear-gradient(to top, rgba(0,0,0,0.95) 60%, transparent);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 14px;
+            z-index: 10;
+        }
+
+        .mode-selector {
+            display: flex;
+            gap: 18px;
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        .mode-btn {
+            background: none;
+            border: none;
+            color: var(--text-muted);
+            cursor: pointer;
+            padding: 4px 8px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .mode-btn.active {
+            color: #ffd60a;
+        }
+
+        .shutter-row {
+            width: 100%;
+            max-width: 360px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .circle-btn {
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            background: rgba(35, 35, 38, 0.85);
+            border: 1px solid var(--border-dark);
+            color: var(--text-main);
+            font-size: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+
+        #shutter-btn {
+            width: 74px;
+            height: 74px;
+            border-radius: 50%;
+            background: transparent;
+            border: 4px solid #ffffff;
+            padding: 4px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #shutter-inner {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            background: #ffffff;
+            transition: all 0.2s ease;
+        }
+
+        #shutter-btn.video-mode #shutter-inner {
+            background: var(--danger);
+        }
+
+        #shutter-btn.recording #shutter-inner {
+            width: 45%;
+            height: 45%;
+            border-radius: 6px;
+            background: var(--danger);
+        }
+
+        #settings-modal {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.96);
+            z-index: 50;
+            display: none;
+            flex-direction: column;
+            padding: 18px;
+            overflow-y: auto;
+        }
+
+        #settings-modal.open {
+            display: flex;
+        }
+
+        .settings-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding-bottom: 14px;
+            border-bottom: 1px solid var(--border-dark);
+            margin-bottom: 16px;
+        }
+
+        .settings-group {
+            background: #121214;
+            border: 1px solid var(--border-dark);
+            border-radius: 14px;
+            padding: 14px;
+            margin-bottom: 14px;
+        }
+
+        .settings-group h3 {
+            font-size: 13px;
+            color: var(--text-muted);
+            margin-bottom: 12px;
+            text-transform: uppercase;
+        }
+
+        .setting-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+            gap: 10px;
+            font-size: 14px;
+        }
+
+        .setting-row:last-child {
+            margin-bottom: 0;
+        }
+
+        select, input[type="number"] {
+            background: #1c1c1e;
+            color: var(--text-main);
+            border: 1px solid #3a3a3c;
+            border-radius: 8px;
+            padding: 8px 10px;
+            font-size: 14px;
+            outline: none;
+        }
+
+        input[type="number"] {
+            width: 86px;
+            text-align: center;
+        }
+
+        input[type="range"] {
+            accent-color: var(--accent);
+            width: 120px;
+        }
+
+        input[type="checkbox"] {
+            width: 20px;
+            height: 20px;
+            accent-color: var(--accent);
+        }
+
+        canvas {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+<div id="camera-wrapper">
+    <div id="viewport-box">
+        <video id="video" autoplay playsinline muted></video>
+        <div id="grid-overlay">
+            <div></div><div></div><div></div>
+            <div></div><div></div><div></div>
+            <div></div><div></div><div></div>
+        </div>
+        <div id="flash-effect"></div>
+    </div>
+
+    <div class="top-bar">
+        <button class="pill-btn" id="btn-aspect">3:4</button>
+        <button class="pill-btn" id="btn-timer">Таймер: Выкл</button>
+        <button class="pill-btn" id="btn-grid">Сетка</button>
+        <button class="pill-btn" id="btn-settings">⚙️</button>
+    </div>
+
+    <div id="status-banner">Готово</div>
+    <div id="big-countdown">3</div>
+
+    <div class="bottom-bar">
+        <div class="mode-selector">
+            <button class="mode-btn active" data-mode="photo">Фото</button>
+            <button class="mode-btn" data-mode="interval">Интервал</button>
+            <button class="mode-btn" data-mode="video">Видео</button>
+        </div>
+        <div class="shutter-row">
+            <div style="width:48px;text-align:center;font-size:12px;color:var(--text-muted)" id="mp-indicator">-- МП</div>
+            <button id="shutter-btn" aria-label="Спуск"><div id="shutter-inner"></div></button>
+            <button class="circle-btn" id="btn-switch-cam" title="Сменить камеру">🔄</button>
+        </div>
+    </div>
+</div>
+
+<canvas id="capture-canvas"></canvas>
+
+<div id="settings-modal">
+    <div class="settings-header">
+        <h2>Настройки камеры</h2>
+        <button class="pill-btn active" id="btn-close-settings">Готово</button>
+    </div>
+
+    <div class="settings-group">
+        <h3>Качество и разрешение</h3>
+        <div class="setting-row">
+            <label for="resolution-select">Разрешение (МП):</label>
+            <select id="resolution-select">
+                <option value="max">Максимум (Авто)</option>
+                <option value="4032x3024">12.2 МП (4032×3024)</option>
+                <option value="3840x2160">8.3 МП / 4K (3840×2160)</option>
+                <option value="3264x2448">8.0 МП (3264×2448)</option>
+                <option value="2592x1944">5.0 МП (2592×1944)</option>
+                <option value="1920x1080">2.1 МП / FHD (1920×1080)</option>
+                <option value="1280x720">0.9 МП / HD (1280×720)</option>
+                <option value="640x480">0.3 МП (640×480)</option>
+            </select>
+        </div>
+        <div class="setting-row">
+            <label for="jpeg-quality">Сжатие JPEG: <span id="jpeg-val">95%</span></label>
+            <input type="range" id="jpeg-quality" min="10" max="100" value="95">
+        </div>
+    </div>
+
+    <div class="settings-group">
+        <h3>Интервальная съёмка (1 сек – 24 ч)</h3>
+        <div class="setting-row">
+            <label>Пауза:</label>
+            <div style="display:flex;gap:6px">
+                <input type="number" id="interval-value" min="1" max="86400" value="5">
+                <select id="interval-unit">
+                    <option value="1000">Сек</option>
+                    <option value="60000">Мин</option>
+                    <option value="3600000">Час</option>
+                </select>
+            </div>
+        </div>
+        <div class="setting-row">
+            <label for="infinite-shots">До бесконечности:</label>
+            <input type="checkbox" id="infinite-shots" checked>
+        </div>
+        <div class="setting-row" id="limit-row" style="opacity:.4;pointer-events:none">
+            <label for="max-shots">Лимит кадров:</label>
+            <input type="number" id="max-shots" min="1" max="999999" value="100">
+        </div>
+    </div>
+
+    <div class="settings-group">
+        <h3>Дополнительно</h3>
+        <div class="setting-row">
+            <label for="mirror-front">Зеркалить фронталку:</label>
+            <input type="checkbox" id="mirror-front" checked>
+        </div>
+    </div>
+</div>
+
+<script>
+const video = document.getElementById('video');
+const viewportBox = document.getElementById('viewport-box');
+const canvas = document.getElementById('capture-canvas');
+const ctx = canvas.getContext('2d');
+const shutterBtn = document.getElementById('shutter-btn');
+const statusBanner = document.getElementById('status-banner');
+const bigCountdown = document.getElementById('big-countdown');
+const mpIndicator = document.getElementById('mp-indicator');
+
+let currentStream = null;
+let facingMode = 'environment';
+let currentMode = 'photo';
+const aspectRatios = ['3:4', '16:9', '1:1', 'Full'];
+let aspectIndex = 0;
+const timerOptions = [0, 3, 5, 10];
+let timerIndex = 0;
+
+let isRunning = false;
+let intervalTimer = null;
+let countdownTimer = null;
+let mediaRecorder = null;
+let recordedChunks = [];
+let wakeLock = null;
+let shotCount = 0;
+
+async function startCamera() {
+    if (currentStream) currentStream.getTracks().forEach(t => t.stop());
+    const resSetting = document.getElementById('resolution-select').value;
+    let wC = { ideal: 4096 }, hC = { ideal: 3072 };
+    if (resSetting !== 'max') {
+        const [w, h] = resSetting.split('x').map(Number);
+        wC = { ideal: w }; hC = { ideal: h };
+    }
+    try {
+        currentStream = await navigator.mediaDevices.getUserMedia({
+            audio: currentMode === 'video',
+            video: { facingMode: facingMode, width: wC, height: hC }
+        });
+        video.srcObject = currentStream;
+        const mirror = facingMode === 'user' && document.getElementById('mirror-front').checked;
+        video.classList.toggle('mirror', mirror);
+        video.onloadedmetadata = () => {
+            updateViewportGeometry();
+            const mp = ((video.videoWidth * video.videoHeight) / 1e6).toFixed(1);
+            mpIndicator.textContent = `${mp} МП`;
+        };
+    } catch (err) {
+        alert('Ошибка камеры: ' + err.message + '\nОткройте страницу через HTTPS (GitHub Pages) и разрешите доступ.');
+    }
+}
+
+function updateViewportGeometry() {
+    const ratio = aspectRatios[aspectIndex];
+    const sW = window.innerWidth, sH = window.innerHeight;
+    if (ratio === 'Full') {
+        viewportBox.style.width = '100%';
+        viewportBox.style.height = '100%';
+        return;
+    }
+    let target = 3 / 4;
+    if (ratio === '16:9') target = 9 / 16;
+    if (ratio === '1:1') target = 1;
+    let bW = sW, bH = sW / target;
+    if (bH > sH) { bH = sH; bW = sH * target; }
+    viewportBox.style.width = `${bW}px`;
+    viewportBox.style.height = `${bH}px`;
+}
+window.addEventListener('resize', updateViewportGeometry);
+
+function triggerFlash() {
+    const f = document.getElementById('flash-effect');
+    f.style.opacity = '0.85';
+    setTimeout(() => f.style.opacity = '0', 120);
+}
+
+function capturePhoto() {
+    if (!video.videoWidth) return;
+    const vW = video.videoWidth, vH = video.videoHeight;
+    const rect = viewportBox.getBoundingClientRect();
+    const tAsp = rect.width / rect.height, vAsp = vW / vH;
+    let sX = 0, sY = 0, sW = vW, sH = vH;
+    if (vAsp > tAsp) { sW = vH * tAsp; sX = (vW - sW) / 2; }
+    else { sH = vW / tAsp; sY = (vH - sH) / 2; }
+
+    canvas.width = Math.round(sW);
+    canvas.height = Math.round(sH);
+    ctx.save();
+    if (facingMode === 'user' && document.getElementById('mirror-front').checked) {
+        ctx.translate(canvas.width, 0);
+        ctx.scale(-1, 1);
+    }
+    ctx.drawImage(video, sX, sY, sW, sH, 0, 0, canvas.width, canvas.height);
+    ctx.restore();
+    triggerFlash();
+
+    const q = parseInt(document.getElementById('jpeg-quality').value) / 100;
+    const ts = new Date().toISOString().replace(/[:.]/g, '-');
+    canvas.toBlob(blob => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `IMG_${ts}.jpg`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+    }, 'image/jpeg', q);
+}
+
+async function requestWakeLock() {
+    try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+}
+function releaseWakeLock() {
+    if (wakeLock) { wakeLock.release(); wakeLock = null; }
+}
+
+function runWithTimer(cb) {
+    const sec = timerOptions[timerIndex];
+    if (sec === 0) { cb(); return; }
+    let left = sec;
+    bigCountdown.textContent = left;
+    bigCountdown.style.display = 'block';
+    const t = setInterval(() => {
+        left--;
+        if (left > 0) bigCountdown.textContent = left;
+        else { clearInterval(t); bigCountdown.style.display = 'none'; cb(); }
+    }, 1000);
+}
+
+function startIntervalShooting() {
+    const val = Math.max(1, parseInt(document.getElementById('interval-value').value) || 1);
+    const unit = parseInt(document.getElementById('interval-unit').value);
+    const intervalMs = Math.min(val * unit, 86400000);
+    const inf = document.getElementById('infinite-shots').checked;
+    const maxShots = inf ? Infinity : (parseInt(document.getElementById('max-shots').value) || 1);
+
+    isRunning = true;
+    shotCount = 0;
+    shutterBtn.classList.add('recording');
+    statusBanner.style.display = 'block';
+    requestWakeLock();
+
+    const takeNext = () => {
+        if (!isRunning) return;
+        capturePhoto();
+        shotCount++;
+        if (shotCount >= maxShots) { stopAllActions(); return; }
+
+        const nextTime = Date.now() + intervalMs;
+        countdownTimer = setInterval(() => {
+            const rem = Math.max(0, Math.ceil((nextTime - Date.now()) / 1000));
+            const h = String(Math.floor(rem / 3600)).padStart(2, '0');
+            const m = String(Math.floor((rem % 3600) / 60)).padStart(2, '0');
+            const s = String(rem % 60).padStart(2, '0');
+            statusBanner.textContent = `Кадр: ${shotCount}/${inf ? '∞' : maxShots} | След. ${h}:${m}:${s}`;
+        }, 250);
+
+        intervalTimer = setTimeout(() => { clearInterval(countdownTimer); takeNext(); }, intervalMs);
+    };
+    takeNext();
+}
+
+function startVideoRecording() {
+    recordedChunks = [];
+    const mime = MediaRecorder.isTypeSupported('video/mp4') ? 'video/mp4' : 'video/webm';
+    mediaRecorder = new MediaRecorder(currentStream, { mimeType: mime });
+    mediaRecorder.ondataavailable = e => { if (e.data.size > 0) recordedChunks.push(e.data); };
+    mediaRecorder.onstop = () => {
+        const blob = new Blob(recordedChunks, { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `VID_${new Date().toISOString().replace(/[:.]/g, '-')}.${mime.includes('mp4') ? 'mp4' : 'webm'}`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+    };
+    mediaRecorder.start();
+    isRunning = true;
+    shutterBtn.classList.add('recording');
+    statusBanner.style.display = 'block';
+    requestWakeLock();
+
+    const start = Date.now();
+    countdownTimer = setInterval(() => {
+        const sec = Math.floor((Date.now() - start) / 1000);
+        statusBanner.textContent = `● REC ${String(Math.floor(sec/60)).padStart(2,'0')}:${String(sec%60).padStart(2,'0')}`;
+    }, 500);
+}
+
+function stopAllActions() {
+    isRunning = false;
+    clearTimeout(intervalTimer);
+    clearInterval(countdownTimer);
+    if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+    shutterBtn.classList.remove('recording');
+    statusBanner.style.display = 'none';
+    releaseWakeLock();
+}
+
+shutterBtn.addEventListener('click', () => {
+    if (isRunning) { stopAllActions(); return; }
+    runWithTimer(() => {
+        if (currentMode === 'photo') capturePhoto();
+        else if (currentMode === 'interval') startIntervalShooting();
+        else if (currentMode === 'video') startVideoRecording();
+    });
+});
+
+document.querySelectorAll('.mode-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        if (isRunning) stopAllActions();
+        document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const prev = currentMode;
+        currentMode = btn.dataset.mode;
+        shutterBtn.classList.toggle('video-mode', currentMode === 'video');
+        if ((prev === 'video') !== (currentMode === 'video')) startCamera();
+    });
+});
+
+document.getElementById('btn-switch-cam').addEventListener('click', () => {
+    if (isRunning) stopAllActions();
+    facingMode = facingMode === 'environment' ? 'user' : 'environment';
+    startCamera();
+});
+
+document.getElementById('btn-aspect').addEventListener('click', e => {
+    aspectIndex = (aspectIndex + 1) % aspectRatios.length;
+    e.target.textContent = aspectRatios[aspectIndex];
+    updateViewportGeometry();
+});
+
+document.getElementById('btn-timer').addEventListener('click', e => {
+    timerIndex = (timerIndex + 1) % timerOptions.length;
+    const v = timerOptions[timerIndex];
+    e.target.textContent = v === 0 ? 'Таймер: Выкл' : `Таймер: ${v}с`;
+    e.target.classList.toggle('active', v > 0);
+});
+
+document.getElementById('btn-grid').addEventListener('click', e => {
+    document.getElementById('grid-overlay').classList.toggle('active');
+    e.target.classList.toggle('active');
+});
+
+const modal = document.getElementById('settings-modal');
+document.getElementById('btn-settings').addEventListener('click', () => modal.classList.add('open'));
+document.getElementById('btn-close-settings').addEventListener('click', () => {
+    modal.classList.remove('open');
+    startCamera();
+});
+
+document.getElementById('jpeg-quality').addEventListener('input', e => {
+    document.getElementById('jpeg-val').textContent = `${e.target.value}%`;
+});
+
+document.getElementById('infinite-shots').addEventListener('change', e => {
+    const row = document.getElementById('limit-row');
+    row.style.opacity = e.target.checked ? '0.4' : '1';
+    row.style.pointerEvents = e.target.checked ? 'none' : 'auto';
+});
+
+startCamera();
+</script>
+</body>
+</html>
+
