@@ -1,10 +1,13 @@
-
- <!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <meta name="theme-color" content="#000000">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="manifest" href="./manifest.json">
     <title>ProCam Dark</title>
     <style>
         :root {
@@ -27,7 +30,7 @@
 
         html, body {
             width: 100%;
-            height: 100%;
+            height: 100dvh;
             background-color: var(--bg-black);
             color: var(--text-main);
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -98,7 +101,7 @@
             top: 0;
             left: 0;
             right: 0;
-            padding: 12px 14px;
+            padding: max(12px, env(safe-area-inset-top)) 14px 12px;
             display: flex;
             justify-content: space-between;
             align-items: center;
@@ -126,7 +129,7 @@
 
         #status-banner {
             position: absolute;
-            top: 58px;
+            top: 62px;
             left: 50%;
             transform: translateX(-50%);
             background: rgba(20, 20, 22, 0.95);
@@ -156,7 +159,7 @@
             bottom: 0;
             left: 0;
             right: 0;
-            padding: 14px 20px 26px;
+            padding: 14px 20px max(24px, env(safe-area-inset-bottom));
             background: linear-gradient(to top, rgba(0,0,0,0.95) 60%, transparent);
             display: flex;
             flex-direction: column;
@@ -340,6 +343,7 @@
         <button class="pill-btn" id="btn-aspect">3:4</button>
         <button class="pill-btn" id="btn-timer">Таймер: Выкл</button>
         <button class="pill-btn" id="btn-grid">Сетка</button>
+        <button class="pill-btn" id="btn-fullscreen" title="На весь экран">⛶</button>
         <button class="pill-btn" id="btn-settings">⚙️</button>
     </div>
 
@@ -422,6 +426,10 @@
 </div>
 
 <script>
+if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+
 const video = document.getElementById('video');
 const viewportBox = document.getElementById('viewport-box');
 const canvas = document.getElementById('capture-canvas');
@@ -469,7 +477,7 @@ async function startCamera() {
             mpIndicator.textContent = `${mp} МП`;
         };
     } catch (err) {
-        alert('Ошибка камеры: ' + err.message + '\nОткройте страницу через HTTPS (GitHub Pages) и разрешите доступ.');
+        alert('Ошибка камеры: ' + err.message);
     }
 }
 
@@ -666,6 +674,16 @@ document.getElementById('btn-grid').addEventListener('click', e => {
     e.target.classList.toggle('active');
 });
 
+document.getElementById('btn-fullscreen').addEventListener('click', e => {
+    if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+        e.target.classList.add('active');
+    } else {
+        document.exitFullscreen().catch(() => {});
+        e.target.classList.remove('active');
+    }
+});
+
 const modal = document.getElementById('settings-modal');
 document.getElementById('btn-settings').addEventListener('click', () => modal.classList.add('open'));
 document.getElementById('btn-close-settings').addEventListener('click', () => {
@@ -687,4 +705,3 @@ startCamera();
 </script>
 </body>
 </html>
-
