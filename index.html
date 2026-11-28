@@ -377,19 +377,19 @@
         <div class="setting-row">
             <label for="resolution-select">Разрешение (МП):</label>
             <select id="resolution-select">
-                <option value="max">Максимум (Авто)</option>
-                <option value="4032x3024">12.2 МП (4032×3024)</option>
-                <option value="3840x2160">8.3 МП / 4K (3840×2160)</option>
-                <option value="3264x2448">8.0 МП (3264×2448)</option>
-                <option value="2592x1944">5.0 МП (2592×1944)</option>
+                <option value="1280x720" selected>0.9 МП / HD (1280×720) — Эконом</option>
+                <option value="640x480">0.3 МП / VGA (640×480) — Минимум</option>
                 <option value="1920x1080">2.1 МП / FHD (1920×1080)</option>
-                <option value="1280x720">0.9 МП / HD (1280×720)</option>
-                <option value="640x480">0.3 МП (640×480)</option>
+                <option value="2592x1944">5.0 МП (2592×1944)</option>
+                <option value="3264x2448">8.0 МП (3264×2448)</option>
+                <option value="3840x2160">8.3 МП / 4K (3840×2160)</option>
+                <option value="4032x3024">12.2 МП (4032×3024)</option>
+                <option value="max">Максимум (Авто)</option>
             </select>
         </div>
         <div class="setting-row">
-            <label for="jpeg-quality">Сжатие JPEG: <span id="jpeg-val">95%</span></label>
-            <input type="range" id="jpeg-quality" min="10" max="100" value="95">
+            <label for="jpeg-quality">Сжатие JPEG: <span id="jpeg-val">90%</span></label>
+            <input type="range" id="jpeg-quality" min="10" max="100" value="90">
         </div>
     </div>
 
@@ -446,6 +446,7 @@ const aspectRatios = ['3:4', '16:9', '1:1', 'Full'];
 let aspectIndex = 0;
 const timerOptions = [0, 3, 5, 10];
 let timerIndex = 0;
+let gridEnabled = false;
 
 let isRunning = false;
 let intervalTimer = null;
@@ -455,18 +456,90 @@ let recordedChunks = [];
 let wakeLock = null;
 let shotCount = 0;
 
+function saveSettings() {
+    const data = {
+        resolution: document.getElementById('resolution-select').value,
+        jpegQuality: document.getElementById('jpeg-quality').value,
+        intervalValue: document.getElementById('interval-value').value,
+        intervalUnit: document.getElementById('interval-unit').value,
+        infiniteShots: document.getElementById('infinite-shots').checked,
+        maxShots: document.getElementById('max-shots').value,
+        mirrorFront: document.getElementById('mirror-front').checked,
+        facingMode: facingMode,
+        aspectIndex: aspectIndex,
+        timerIndex: timerIndex,
+        gridEnabled: gridEnabled,
+        currentMode: currentMode
+    };
+    try {
+        localStorage.setItem('procam_settings_v1', JSON.stringify(data));
+    } catch (e) {}
+}
+
+function loadSettings() {
+    try {
+        const raw = localStorage.getItem('procam_settings_v1');
+        if (!raw) return;
+        const data = JSON.parse(raw);
+
+        if (data.resolution) document.getElementById('resolution-select').value = data.resolution;
+        if (data.jpegQuality) {
+            document.getElementById('jpeg-quality').value = data.jpegQuality;
+            document.getElementById('jpeg-val').textContent = `${data.jpegQuality}%`;
+        }
+        if (data.intervalValue) document.getElementById('interval-value').value = data.intervalValue;
+        if (data.intervalUnit) document.getElementById('interval-unit').value = data.intervalUnit;
+        if (typeof data.infiniteShots === 'boolean') {
+            document.getElementById('infinite-shots').checked = data.infiniteShots;
+            const row = document.getElementById('limit-row');
+            row.style.opacity = data.infiniteShots ? '0.4' : '1';
+            row.style.pointerEvents = data.infiniteShots ? 'none' : 'auto';
+        }
+        if (data.maxShots) document.getElementById('max-shots').value = data.maxShots;
+        if (typeof data.mirrorFront === 'boolean') {
+            document.getElementById('mirror-front').checked = data.mirrorFront;
+        }
+        if (data.facingMode) facingMode = data.facingMode;
+        if (typeof data.aspectIndex === 'number') {
+            aspectIndex = data.aspectIndex % aspectRatios.length;
+            document.getElementById('btn-aspect').textContent = aspectRatios[aspectIndex];
+        }
+        if (typeof data.timerIndex === 'number') {
+            timerIndex = data.timerIndex % timerOptions.length;
+            const v = timerOptions[timerIndex];
+            const btnTimer = document.getElementById('btn-timer');
+            btnTimer.textContent = v === 0 ? 'Таймер: Выкл' : `Таймер: ${v}с`;
+            btnTimer.classList.toggle('active', v > 0);
+        }
+        if (typeof data.gridEnabled === 'boolean') {
+            gridEnabled = data.gridEnabled;
+            document.getElementById('grid-overlay').classList.toggle('active', gridEnabled);
+            document.getElementById('btn-grid').classList.toggle('active', gridEnabled);
+        }
+        if (data.currentMode) {
+            currentMode = data.currentMode;
+            document.querySelectorAll('.mode-btn').forEach(b => {
+                b.classList.toggle('active', b.dataset.mode === currentMode);
+            });
+            shutterBtn.classList.toggle('video-mode', currentMode === 'video');
+        }
+    } catch (e) {}
+}
+
 async function startCamera() {
     if (currentStream) currentStream.getTracks().forEach(t => t.stop());
     const resSetting = document.getElementById('resolution-select').value;
-    let wC = { ideal: 4096 }, hC = { ideal: 3072 };
-    if (resSetting !== 'max') {
+    let wC = { ideal: 1280 }, hC = { ideal: 720 };
+    if (resSetting === 'max') {
+        wC = { ideal: 4096 }; hC = { ideal: 3072 };
+    } else {
         const [w, h] = resSetting.split('x').map(Number);
         wC = { ideal: w }; hC = { ideal: h };
     }
     try {
         currentStream = await navigator.mediaDevices.getUserMedia({
             audio: currentMode === 'video',
-            video: { facingMode: facingMode, width: wC, height: hC }
+            video: { facingMode: facingMode, width: wC, height: hC, frameRate: { ideal: 24, max: 30 } }
         });
         video.srcObject = currentStream;
         const mirror = facingMode === 'user' && document.getElementById('mirror-front').checked;
@@ -646,6 +719,7 @@ document.querySelectorAll('.mode-btn').forEach(btn => {
         const prev = currentMode;
         currentMode = btn.dataset.mode;
         shutterBtn.classList.toggle('video-mode', currentMode === 'video');
+        saveSettings();
         if ((prev === 'video') !== (currentMode === 'video')) startCamera();
     });
 });
@@ -653,12 +727,14 @@ document.querySelectorAll('.mode-btn').forEach(btn => {
 document.getElementById('btn-switch-cam').addEventListener('click', () => {
     if (isRunning) stopAllActions();
     facingMode = facingMode === 'environment' ? 'user' : 'environment';
+    saveSettings();
     startCamera();
 });
 
 document.getElementById('btn-aspect').addEventListener('click', e => {
     aspectIndex = (aspectIndex + 1) % aspectRatios.length;
     e.target.textContent = aspectRatios[aspectIndex];
+    saveSettings();
     updateViewportGeometry();
 });
 
@@ -667,11 +743,14 @@ document.getElementById('btn-timer').addEventListener('click', e => {
     const v = timerOptions[timerIndex];
     e.target.textContent = v === 0 ? 'Таймер: Выкл' : `Таймер: ${v}с`;
     e.target.classList.toggle('active', v > 0);
+    saveSettings();
 });
 
 document.getElementById('btn-grid').addEventListener('click', e => {
-    document.getElementById('grid-overlay').classList.toggle('active');
-    e.target.classList.toggle('active');
+    gridEnabled = !gridEnabled;
+    document.getElementById('grid-overlay').classList.toggle('active', gridEnabled);
+    e.target.classList.toggle('active', gridEnabled);
+    saveSettings();
 });
 
 document.getElementById('btn-fullscreen').addEventListener('click', e => {
@@ -688,6 +767,7 @@ const modal = document.getElementById('settings-modal');
 document.getElementById('btn-settings').addEventListener('click', () => modal.classList.add('open'));
 document.getElementById('btn-close-settings').addEventListener('click', () => {
     modal.classList.remove('open');
+    saveSettings();
     startCamera();
 });
 
@@ -701,6 +781,7 @@ document.getElementById('infinite-shots').addEventListener('change', e => {
     row.style.pointerEvents = e.target.checked ? 'none' : 'auto';
 });
 
+loadSettings();
 startCamera();
 </script>
 </body>
