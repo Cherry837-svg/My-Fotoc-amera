@@ -87,8 +87,6 @@
 
         #timestamp-overlay {
             position: absolute;
-            bottom: 185px;
-            right: 16px;
             font-family: "Courier New", Courier, monospace;
             font-weight: 700;
             color: #ffd60a;
@@ -98,6 +96,7 @@
             z-index: 8;
             display: block;
             letter-spacing: 0.5px;
+            white-space: nowrap;
         }
 
         #flash-effect {
@@ -181,7 +180,6 @@
             z-index: 10;
         }
 
-        /* Панель зума */
         .zoom-control {
             width: 100%;
             max-width: 340px;
@@ -450,13 +448,21 @@
             <input type="color" id="ts-color" value="#ffd60a">
         </div>
         <div class="setting-row">
-            <label for="ts-pos">Позиция:</label>
+            <label for="ts-pos">Угол экрана:</label>
             <select id="ts-pos">
                 <option value="br" selected>Снизу справа</option>
                 <option value="bl">Снизу слева</option>
                 <option value="tr">Сверху справа</option>
                 <option value="tl">Сверху слева</option>
             </select>
+        </div>
+        <div class="setting-row">
+            <label for="ts-offset-y">Отступ вверх / вниз: <span id="ts-offset-y-val">185px</span></label>
+            <input type="range" id="ts-offset-y" min="8" max="300" value="185">
+        </div>
+        <div class="setting-row">
+            <label for="ts-offset-x">Отступ от края: <span id="ts-offset-x-val">16px</span></label>
+            <input type="range" id="ts-offset-x" min="4" max="150" value="16">
         </div>
     </div>
 
@@ -567,6 +573,8 @@ function updateTimestampStyle() {
     const size = document.getElementById('ts-size').value;
     const color = document.getElementById('ts-color').value;
     const pos = document.getElementById('ts-pos').value;
+    const offY = document.getElementById('ts-offset-y').value;
+    const offX = document.getElementById('ts-offset-x').value;
 
     tsOverlay.style.display = enabled ? 'block' : 'none';
     tsOverlay.style.fontSize = `${size}px`;
@@ -577,10 +585,10 @@ function updateTimestampStyle() {
     tsOverlay.style.left = 'auto';
     tsOverlay.style.right = 'auto';
 
-    if (pos === 'br') { tsOverlay.style.bottom = '185px'; tsOverlay.style.right = '16px'; }
-    if (pos === 'bl') { tsOverlay.style.bottom = '185px'; tsOverlay.style.left = '16px'; }
-    if (pos === 'tr') { tsOverlay.style.top = '64px'; tsOverlay.style.right = '16px'; }
-    if (pos === 'tl') { tsOverlay.style.top = '64px'; tsOverlay.style.left = '16px'; }
+    if (pos === 'br') { tsOverlay.style.bottom = `${offY}px`; tsOverlay.style.right = `${offX}px`; }
+    if (pos === 'bl') { tsOverlay.style.bottom = `${offY}px`; tsOverlay.style.left = `${offX}px`; }
+    if (pos === 'tr') { tsOverlay.style.top = `${offY}px`; tsOverlay.style.right = `${offX}px`; }
+    if (pos === 'tl') { tsOverlay.style.top = `${offY}px`; tsOverlay.style.left = `${offX}px`; }
 }
 
 setInterval(() => {
@@ -590,7 +598,6 @@ setInterval(() => {
 function applyVideoTransform() {
     const mirror = facingMode === 'user' && document.getElementById('mirror-front').checked;
     const scaleX = mirror ? -1 : 1;
-    // Если аппаратный зум поддерживается камерой, не дублируем масштабирование в CSS
     const cssZoom = hardwareZoomSupported ? 1 : currentZoom;
     video.style.transform = `scale(${scaleX * cssZoom}, ${cssZoom})`;
 }
@@ -625,6 +632,8 @@ function saveSettings() {
         tsSize: document.getElementById('ts-size').value,
         tsColor: document.getElementById('ts-color').value,
         tsPos: document.getElementById('ts-pos').value,
+        tsOffsetY: document.getElementById('ts-offset-y').value,
+        tsOffsetX: document.getElementById('ts-offset-x').value,
         facingMode: facingMode,
         aspectIndex: aspectIndex,
         timerIndex: timerIndex,
@@ -632,13 +641,13 @@ function saveSettings() {
         currentMode: currentMode
     };
     try {
-        localStorage.setItem('procam_settings_v3', JSON.stringify(data));
+        localStorage.setItem('procam_settings_v4', JSON.stringify(data));
     } catch (e) {}
 }
 
 function loadSettings() {
     try {
-        const raw = localStorage.getItem('procam_settings_v3') || localStorage.getItem('procam_settings_v2');
+        const raw = localStorage.getItem('procam_settings_v4') || localStorage.getItem('procam_settings_v3');
         if (!raw) {
             updateTimestampStyle();
             return;
@@ -669,6 +678,14 @@ function loadSettings() {
         }
         if (data.tsColor) document.getElementById('ts-color').value = data.tsColor;
         if (data.tsPos) document.getElementById('ts-pos').value = data.tsPos;
+        if (data.tsOffsetY) {
+            document.getElementById('ts-offset-y').value = data.tsOffsetY;
+            document.getElementById('ts-offset-y-val').textContent = `${data.tsOffsetY}px`;
+        }
+        if (data.tsOffsetX) {
+            document.getElementById('ts-offset-x').value = data.tsOffsetX;
+            document.getElementById('ts-offset-x-val').textContent = `${data.tsOffsetX}px`;
+        }
 
         if (data.facingMode) facingMode = data.facingMode;
         if (typeof data.aspectIndex === 'number') {
@@ -716,7 +733,6 @@ async function startCamera() {
         video.srcObject = currentStream;
         videoTrack = currentStream.getVideoTracks()[0];
 
-        // Проверяем аппаратный зум сенсора
         hardwareZoomSupported = false;
         currentZoom = 1.0;
         zoomSlider.min = 1;
@@ -783,7 +799,6 @@ function capturePhoto() {
     if (vAsp > tAsp) { sW = vH * tAsp; sX = (vW - sW) / 2; }
     else { sH = vW / tAsp; sY = (vH - sH) / 2; }
 
-    // Если аппаратный зум не поддерживается, кадрируем центральную область пропорционально currentZoom
     if (!hardwareZoomSupported && currentZoom > 1) {
         const zW = sW / currentZoom;
         const zH = sH / currentZoom;
@@ -809,7 +824,8 @@ function capturePhoto() {
         const fontSize = Math.max(14, Math.round(uiSize * scaleFactor));
         const color = document.getElementById('ts-color').value;
         const pos = document.getElementById('ts-pos').value;
-        const pad = Math.round(fontSize * 0.9);
+        const padX = Math.max(10, Math.round((parseInt(document.getElementById('ts-offset-x').value) || 16) * scaleFactor));
+        const padY = Math.max(10, Math.round(fontSize * 0.85));
 
         ctx.save();
         ctx.font = `bold ${fontSize}px "Courier New", Courier, monospace`;
@@ -819,14 +835,14 @@ function capturePhoto() {
         ctx.shadowOffsetX = 1;
         ctx.shadowOffsetY = 1;
 
-        let x = canvas.width - pad;
-        let y = canvas.height - pad;
+        let x = canvas.width - padX;
+        let y = canvas.height - padY;
         ctx.textAlign = 'right';
         ctx.textBaseline = 'bottom';
 
-        if (pos === 'bl') { x = pad; y = canvas.height - pad; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; }
-        if (pos === 'tr') { x = canvas.width - pad; y = pad; ctx.textAlign = 'right'; ctx.textBaseline = 'top'; }
-        if (pos === 'tl') { x = pad; y = pad; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; }
+        if (pos === 'bl') { x = padX; y = canvas.height - padY; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; }
+        if (pos === 'tr') { x = canvas.width - padX; y = padY; ctx.textAlign = 'right'; ctx.textBaseline = 'top'; }
+        if (pos === 'tl') { x = padX; y = padY; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; }
 
         ctx.fillText(formatNow(), x, y);
         ctx.restore();
@@ -1017,8 +1033,29 @@ document.getElementById('ts-size').addEventListener('input', e => {
     updateTimestampStyle();
 });
 
+document.getElementById('ts-offset-y').addEventListener('input', e => {
+    document.getElementById('ts-offset-y-val').textContent = `${e.target.value}px`;
+    updateTimestampStyle();
+});
+
+document.getElementById('ts-offset-x').addEventListener('input', e => {
+    document.getElementById('ts-offset-x-val').textContent = `${e.target.value}px`;
+    updateTimestampStyle();
+});
+
 document.getElementById('ts-color').addEventListener('input', updateTimestampStyle);
-document.getElementById('ts-pos').addEventListener('change', updateTimestampStyle);
+document.getElementById('ts-pos').addEventListener('change', (e) => {
+    // При переключении на верхний угол ставим удобный стартовый отступ от верхней панели
+    const ySlider = document.getElementById('ts-offset-y');
+    if ((e.target.value === 'tr' || e.target.value === 'tl') && parseInt(ySlider.value) > 120) {
+        ySlider.value = 64;
+        document.getElementById('ts-offset-y-val').textContent = '64px';
+    } else if ((e.target.value === 'br' || e.target.value === 'bl') && parseInt(ySlider.value) < 120) {
+        ySlider.value = 185;
+        document.getElementById('ts-offset-y-val').textContent = '185px';
+    }
+    updateTimestampStyle();
+});
 document.getElementById('ts-enabled').addEventListener('change', updateTimestampStyle);
 
 document.getElementById('infinite-shots').addEventListener('change', e => {
