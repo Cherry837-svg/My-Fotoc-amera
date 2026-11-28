@@ -35,6 +35,7 @@
             color: var(--text-main);
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
             overflow: hidden;
+            touch-action: manipulation;
         }
 
         #camera-wrapper {
@@ -56,7 +57,7 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            transition: all 0.2s ease;
+            transition: width 0.2s ease, height 0.2s ease;
         }
 
         video {
@@ -64,10 +65,7 @@
             height: 100%;
             object-fit: cover;
             background: #000000;
-        }
-
-        video.mirror {
-            transform: scaleX(-1);
+            transform-origin: center center;
         }
 
         #grid-overlay {
@@ -85,6 +83,21 @@
 
         #grid-overlay div {
             border: 1px solid rgba(255, 255, 255, 0.18);
+        }
+
+        #timestamp-overlay {
+            position: absolute;
+            bottom: 185px;
+            right: 16px;
+            font-family: "Courier New", Courier, monospace;
+            font-weight: 700;
+            color: #ffd60a;
+            font-size: 16px;
+            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95), 0 0 2px #000000;
+            pointer-events: none;
+            z-index: 8;
+            display: block;
+            letter-spacing: 0.5px;
         }
 
         #flash-effect {
@@ -159,13 +172,42 @@
             bottom: 0;
             left: 0;
             right: 0;
-            padding: 14px 20px max(24px, env(safe-area-inset-bottom));
-            background: linear-gradient(to top, rgba(0,0,0,0.95) 60%, transparent);
+            padding: 10px 20px max(22px, env(safe-area-inset-bottom));
+            background: linear-gradient(to top, rgba(0,0,0,0.95) 65%, transparent);
             display: flex;
             flex-direction: column;
             align-items: center;
-            gap: 14px;
+            gap: 12px;
             z-index: 10;
+        }
+
+        /* Панель зума */
+        .zoom-control {
+            width: 100%;
+            max-width: 340px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: rgba(24, 24, 26, 0.78);
+            border: 1px solid var(--border-dark);
+            padding: 5px 12px;
+            border-radius: 20px;
+        }
+
+        #zoom-badge {
+            font-size: 12px;
+            font-weight: 700;
+            color: #ffd60a;
+            min-width: 38px;
+            text-align: center;
+            cursor: pointer;
+        }
+
+        #zoom-slider {
+            flex: 1;
+            accent-color: #ffd60a;
+            height: 4px;
+            cursor: pointer;
         }
 
         .mode-selector {
@@ -321,6 +363,16 @@
             accent-color: var(--accent);
         }
 
+        input[type="color"] {
+            width: 44px;
+            height: 32px;
+            border: 1px solid #3a3a3c;
+            border-radius: 8px;
+            background: #1c1c1e;
+            padding: 2px;
+            cursor: pointer;
+        }
+
         canvas {
             display: none;
         }
@@ -336,6 +388,7 @@
             <div></div><div></div><div></div>
             <div></div><div></div><div></div>
         </div>
+        <div id="timestamp-overlay">00.00.0000 00:00:00</div>
         <div id="flash-effect"></div>
     </div>
 
@@ -351,11 +404,17 @@
     <div id="big-countdown">3</div>
 
     <div class="bottom-bar">
+        <div class="zoom-control">
+            <span id="zoom-badge" title="Сбросить на 1.0x">1.0x</span>
+            <input type="range" id="zoom-slider" min="1" max="5" step="0.1" value="1">
+        </div>
+
         <div class="mode-selector">
             <button class="mode-btn active" data-mode="photo">Фото</button>
             <button class="mode-btn" data-mode="interval">Интервал</button>
             <button class="mode-btn" data-mode="video">Видео</button>
         </div>
+
         <div class="shutter-row">
             <div style="width:48px;text-align:center;font-size:12px;color:var(--text-muted)" id="mp-indicator">-- МП</div>
             <button id="shutter-btn" aria-label="Спуск"><div id="shutter-inner"></div></button>
@@ -370,6 +429,35 @@
     <div class="settings-header">
         <h2>Настройки камеры</h2>
         <button class="pill-btn active" id="btn-close-settings">Готово</button>
+    </div>
+
+    <div class="settings-group">
+        <h3>Дата и время на экране и фото</h3>
+        <div class="setting-row">
+            <label for="ts-enabled">Показывать дату и время:</label>
+            <input type="checkbox" id="ts-enabled" checked>
+        </div>
+        <div class="setting-row">
+            <label for="ts-burn">Впечатывать в снимок:</label>
+            <input type="checkbox" id="ts-burn" checked>
+        </div>
+        <div class="setting-row">
+            <label for="ts-size">Размер шрифта: <span id="ts-size-val">16px</span></label>
+            <input type="range" id="ts-size" min="10" max="42" value="16">
+        </div>
+        <div class="setting-row">
+            <label for="ts-color">Цвет текста:</label>
+            <input type="color" id="ts-color" value="#ffd60a">
+        </div>
+        <div class="setting-row">
+            <label for="ts-pos">Позиция:</label>
+            <select id="ts-pos">
+                <option value="br" selected>Снизу справа</option>
+                <option value="bl">Снизу слева</option>
+                <option value="tr">Сверху справа</option>
+                <option value="tl">Сверху слева</option>
+            </select>
+        </div>
     </div>
 
     <div class="settings-group">
@@ -438,8 +526,15 @@ const shutterBtn = document.getElementById('shutter-btn');
 const statusBanner = document.getElementById('status-banner');
 const bigCountdown = document.getElementById('big-countdown');
 const mpIndicator = document.getElementById('mp-indicator');
+const tsOverlay = document.getElementById('timestamp-overlay');
+const zoomSlider = document.getElementById('zoom-slider');
+const zoomBadge = document.getElementById('zoom-badge');
 
 let currentStream = null;
+let videoTrack = null;
+let hardwareZoomSupported = false;
+let currentZoom = 1.0;
+
 let facingMode = 'environment';
 let currentMode = 'photo';
 const aspectRatios = ['3:4', '16:9', '1:1', 'Full'];
@@ -456,6 +551,66 @@ let recordedChunks = [];
 let wakeLock = null;
 let shotCount = 0;
 
+function formatNow() {
+    const d = new Date();
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const yyyy = d.getFullYear();
+    const hh = String(d.getHours()).padStart(2, '0');
+    const min = String(d.getMinutes()).padStart(2, '0');
+    const ss = String(d.getSeconds()).padStart(2, '0');
+    return `${dd}.${mm}.${yyyy} ${hh}:${min}:${ss}`;
+}
+
+function updateTimestampStyle() {
+    const enabled = document.getElementById('ts-enabled').checked;
+    const size = document.getElementById('ts-size').value;
+    const color = document.getElementById('ts-color').value;
+    const pos = document.getElementById('ts-pos').value;
+
+    tsOverlay.style.display = enabled ? 'block' : 'none';
+    tsOverlay.style.fontSize = `${size}px`;
+    tsOverlay.style.color = color;
+
+    tsOverlay.style.top = 'auto';
+    tsOverlay.style.bottom = 'auto';
+    tsOverlay.style.left = 'auto';
+    tsOverlay.style.right = 'auto';
+
+    if (pos === 'br') { tsOverlay.style.bottom = '185px'; tsOverlay.style.right = '16px'; }
+    if (pos === 'bl') { tsOverlay.style.bottom = '185px'; tsOverlay.style.left = '16px'; }
+    if (pos === 'tr') { tsOverlay.style.top = '64px'; tsOverlay.style.right = '16px'; }
+    if (pos === 'tl') { tsOverlay.style.top = '64px'; tsOverlay.style.left = '16px'; }
+}
+
+setInterval(() => {
+    tsOverlay.textContent = formatNow();
+}, 500);
+
+function applyVideoTransform() {
+    const mirror = facingMode === 'user' && document.getElementById('mirror-front').checked;
+    const scaleX = mirror ? -1 : 1;
+    // Если аппаратный зум поддерживается камерой, не дублируем масштабирование в CSS
+    const cssZoom = hardwareZoomSupported ? 1 : currentZoom;
+    video.style.transform = `scale(${scaleX * cssZoom}, ${cssZoom})`;
+}
+
+async function setZoom(val) {
+    currentZoom = parseFloat(val);
+    zoomSlider.value = currentZoom;
+    zoomBadge.textContent = `${currentZoom.toFixed(1)}x`;
+
+    if (videoTrack && hardwareZoomSupported) {
+        try {
+            await videoTrack.applyConstraints({ advanced: [{ zoom: currentZoom }] });
+        } catch (e) {}
+    }
+    applyVideoTransform();
+}
+
+zoomSlider.addEventListener('input', (e) => setZoom(e.target.value));
+zoomBadge.addEventListener('click', () => setZoom(1.0));
+
 function saveSettings() {
     const data = {
         resolution: document.getElementById('resolution-select').value,
@@ -465,6 +620,11 @@ function saveSettings() {
         infiniteShots: document.getElementById('infinite-shots').checked,
         maxShots: document.getElementById('max-shots').value,
         mirrorFront: document.getElementById('mirror-front').checked,
+        tsEnabled: document.getElementById('ts-enabled').checked,
+        tsBurn: document.getElementById('ts-burn').checked,
+        tsSize: document.getElementById('ts-size').value,
+        tsColor: document.getElementById('ts-color').value,
+        tsPos: document.getElementById('ts-pos').value,
         facingMode: facingMode,
         aspectIndex: aspectIndex,
         timerIndex: timerIndex,
@@ -472,14 +632,17 @@ function saveSettings() {
         currentMode: currentMode
     };
     try {
-        localStorage.setItem('procam_settings_v1', JSON.stringify(data));
+        localStorage.setItem('procam_settings_v3', JSON.stringify(data));
     } catch (e) {}
 }
 
 function loadSettings() {
     try {
-        const raw = localStorage.getItem('procam_settings_v1');
-        if (!raw) return;
+        const raw = localStorage.getItem('procam_settings_v3') || localStorage.getItem('procam_settings_v2');
+        if (!raw) {
+            updateTimestampStyle();
+            return;
+        }
         const data = JSON.parse(raw);
 
         if (data.resolution) document.getElementById('resolution-select').value = data.resolution;
@@ -496,9 +659,17 @@ function loadSettings() {
             row.style.pointerEvents = data.infiniteShots ? 'none' : 'auto';
         }
         if (data.maxShots) document.getElementById('max-shots').value = data.maxShots;
-        if (typeof data.mirrorFront === 'boolean') {
-            document.getElementById('mirror-front').checked = data.mirrorFront;
+        if (typeof data.mirrorFront === 'boolean') document.getElementById('mirror-front').checked = data.mirrorFront;
+
+        if (typeof data.tsEnabled === 'boolean') document.getElementById('ts-enabled').checked = data.tsEnabled;
+        if (typeof data.tsBurn === 'boolean') document.getElementById('ts-burn').checked = data.tsBurn;
+        if (data.tsSize) {
+            document.getElementById('ts-size').value = data.tsSize;
+            document.getElementById('ts-size-val').textContent = `${data.tsSize}px`;
         }
+        if (data.tsColor) document.getElementById('ts-color').value = data.tsColor;
+        if (data.tsPos) document.getElementById('ts-pos').value = data.tsPos;
+
         if (data.facingMode) facingMode = data.facingMode;
         if (typeof data.aspectIndex === 'number') {
             aspectIndex = data.aspectIndex % aspectRatios.length;
@@ -524,6 +695,7 @@ function loadSettings() {
             shutterBtn.classList.toggle('video-mode', currentMode === 'video');
         }
     } catch (e) {}
+    updateTimestampStyle();
 }
 
 async function startCamera() {
@@ -542,8 +714,31 @@ async function startCamera() {
             video: { facingMode: facingMode, width: wC, height: hC, frameRate: { ideal: 24, max: 30 } }
         });
         video.srcObject = currentStream;
-        const mirror = facingMode === 'user' && document.getElementById('mirror-front').checked;
-        video.classList.toggle('mirror', mirror);
+        videoTrack = currentStream.getVideoTracks()[0];
+
+        // Проверяем аппаратный зум сенсора
+        hardwareZoomSupported = false;
+        currentZoom = 1.0;
+        zoomSlider.min = 1;
+        zoomSlider.max = 5;
+        zoomSlider.step = 0.1;
+        zoomSlider.value = 1;
+        zoomBadge.textContent = '1.0x';
+
+        if (videoTrack && typeof videoTrack.getCapabilities === 'function') {
+            const caps = videoTrack.getCapabilities();
+            if (caps.zoom) {
+                hardwareZoomSupported = true;
+                zoomSlider.min = caps.zoom.min || 1;
+                zoomSlider.max = Math.min(caps.zoom.max || 8, 10);
+                zoomSlider.step = caps.zoom.step || 0.1;
+                currentZoom = caps.zoom.min || 1;
+                zoomSlider.value = currentZoom;
+                zoomBadge.textContent = `${currentZoom.toFixed(1)}x`;
+            }
+        }
+        applyVideoTransform();
+
         video.onloadedmetadata = () => {
             updateViewportGeometry();
             const mp = ((video.videoWidth * video.videoHeight) / 1e6).toFixed(1);
@@ -584,8 +779,19 @@ function capturePhoto() {
     const rect = viewportBox.getBoundingClientRect();
     const tAsp = rect.width / rect.height, vAsp = vW / vH;
     let sX = 0, sY = 0, sW = vW, sH = vH;
+
     if (vAsp > tAsp) { sW = vH * tAsp; sX = (vW - sW) / 2; }
     else { sH = vW / tAsp; sY = (vH - sH) / 2; }
+
+    // Если аппаратный зум не поддерживается, кадрируем центральную область пропорционально currentZoom
+    if (!hardwareZoomSupported && currentZoom > 1) {
+        const zW = sW / currentZoom;
+        const zH = sH / currentZoom;
+        sX += (sW - zW) / 2;
+        sY += (sH - zH) / 2;
+        sW = zW;
+        sH = zH;
+    }
 
     canvas.width = Math.round(sW);
     canvas.height = Math.round(sH);
@@ -596,6 +802,36 @@ function capturePhoto() {
     }
     ctx.drawImage(video, sX, sY, sW, sH, 0, 0, canvas.width, canvas.height);
     ctx.restore();
+
+    if (document.getElementById('ts-burn').checked) {
+        const uiSize = parseInt(document.getElementById('ts-size').value) || 16;
+        const scaleFactor = canvas.width / Math.max(1, rect.width);
+        const fontSize = Math.max(14, Math.round(uiSize * scaleFactor));
+        const color = document.getElementById('ts-color').value;
+        const pos = document.getElementById('ts-pos').value;
+        const pad = Math.round(fontSize * 0.9);
+
+        ctx.save();
+        ctx.font = `bold ${fontSize}px "Courier New", Courier, monospace`;
+        ctx.fillStyle = color;
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.95)';
+        ctx.shadowBlur = Math.max(3, Math.round(fontSize * 0.25));
+        ctx.shadowOffsetX = 1;
+        ctx.shadowOffsetY = 1;
+
+        let x = canvas.width - pad;
+        let y = canvas.height - pad;
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'bottom';
+
+        if (pos === 'bl') { x = pad; y = canvas.height - pad; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; }
+        if (pos === 'tr') { x = canvas.width - pad; y = pad; ctx.textAlign = 'right'; ctx.textBaseline = 'top'; }
+        if (pos === 'tl') { x = pad; y = pad; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; }
+
+        ctx.fillText(formatNow(), x, y);
+        ctx.restore();
+    }
+
     triggerFlash();
 
     const q = parseInt(document.getElementById('jpeg-quality').value) / 100;
@@ -767,6 +1003,7 @@ const modal = document.getElementById('settings-modal');
 document.getElementById('btn-settings').addEventListener('click', () => modal.classList.add('open'));
 document.getElementById('btn-close-settings').addEventListener('click', () => {
     modal.classList.remove('open');
+    updateTimestampStyle();
     saveSettings();
     startCamera();
 });
@@ -775,12 +1012,22 @@ document.getElementById('jpeg-quality').addEventListener('input', e => {
     document.getElementById('jpeg-val').textContent = `${e.target.value}%`;
 });
 
+document.getElementById('ts-size').addEventListener('input', e => {
+    document.getElementById('ts-size-val').textContent = `${e.target.value}px`;
+    updateTimestampStyle();
+});
+
+document.getElementById('ts-color').addEventListener('input', updateTimestampStyle);
+document.getElementById('ts-pos').addEventListener('change', updateTimestampStyle);
+document.getElementById('ts-enabled').addEventListener('change', updateTimestampStyle);
+
 document.getElementById('infinite-shots').addEventListener('change', e => {
     const row = document.getElementById('limit-row');
     row.style.opacity = e.target.checked ? '0.4' : '1';
     row.style.pointerEvents = e.target.checked ? 'none' : 'auto';
 });
 
+tsOverlay.textContent = formatNow();
 loadSettings();
 startCamera();
 </script>
